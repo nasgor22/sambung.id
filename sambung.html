@@ -1,0 +1,313 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAMBUNG! - Indonesian Connections</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#faf9f6;color:#252525;
+ font-family:Arial,sans-serif;
+}
+header{
+ text-align:center;padding:25px 15px 12px;
+}
+h1{font-size:34px;letter-spacing:2px;margin:0}
+.subtitle{font-size:14px;color:#666;margin-top:8px}
+.container{max-width:540px;margin:auto;padding:15px}
+.instructions{
+ text-align:center;font-size:14px;
+ line-height:1.6;margin:12px 0 18px;
+}
+#mistakes{
+ text-align:center;font-size:13px;
+ margin-bottom:15px;color:#555;
+}
+#solved{
+ display:flex;flex-direction:column;gap:8px;
+ margin-bottom:10px;
+}
+.group{
+ padding:18px 8px;text-align:center;
+ border-radius:8px;color:#252525;
+ animation:pop .2s ease;
+}
+.group strong{font-size:13px;letter-spacing:.5px}
+.group p{font-size:12px;margin:7px 0 0}
+@keyframes pop{
+ from{transform:scale(.95);opacity:.5}
+ to{transform:scale(1);opacity:1}
+}
+#board{
+ display:grid;grid-template-columns:repeat(4,1fr);
+ gap:7px;
+}
+.tile{
+ min-width:0;min-height:76px;
+ border:0;border-radius:7px;
+ background:#efeee9;color:#252525;
+ font-weight:bold;font-size:12px;
+ padding:5px 2px;
+ cursor:pointer;
+ transition:.15s;
+ overflow-wrap:anywhere;
+}
+.tile:hover{background:#e5e3dc}
+.tile.selected{
+ background:#5d5c58;color:white;
+}
+.tile:disabled{cursor:default}
+.controls{
+ display:grid;grid-template-columns:1fr 1fr;
+ gap:8px;margin-top:18px;
+}
+button.action{
+ background:transparent;border:1px solid #777;
+ border-radius:30px;padding:12px 8px;
+ font-weight:bold;font-size:12px;cursor:pointer;
+}
+button.submit{
+ background:#252525;color:white;
+ border-color:#252525;
+}
+button:disabled{opacity:.3;cursor:not-allowed}
+#message{
+ text-align:center;min-height:25px;
+ margin:15px 0;font-size:13px;color:#555;
+}
+#result{
+ display:none;text-align:center;
+ background:#efeee9;border-radius:10px;
+ padding:20px;margin-top:20px;
+}
+#result h2{margin-top:0}
+#share{margin-top:12px}
+footer{
+ text-align:center;color:#999;
+ font-size:11px;padding:30px 10px;
+}
+@media(max-width:380px){
+ .tile{font-size:10px;min-height:66px}
+ h1{font-size:29px}
+}
+</style>
+</head>
+<body>
+
+<header>
+ <h1>🧩 SAMBUNG!</h1>
+ <div class="subtitle">Connections, rasa Indonesia.</div>
+</header>
+
+<main class="container">
+ <div class="instructions">
+   Temukan empat kelompok yang terdiri dari empat kata.
+   <br><b>Hati-hati, beberapa kata bisa terlihat mirip!</b>
+ </div>
+
+ <div id="mistakes">Kesalahan tersisa: <b>4</b></div>
+
+ <div id="solved"></div>
+ <div id="board"></div>
+
+ <div id="message">Pilih 4 kata yang menurutmu berhubungan.</div>
+
+ <div class="controls">
+  <button class="action" onclick="shuffleTiles()">SHUFFLE</button>
+  <button class="action" onclick="clearSelection()">DESELECT ALL</button>
+  <button class="action submit" id="submit" onclick="submit()">SUBMIT</button>
+  <button class="action" onclick="showResults()" id="finish" disabled>HASIL</button>
+ </div>
+
+ <div id="result">
+  <h2 id="resultTitle">Permainan selesai!</h2>
+  <p id="resultText"></p>
+  <div id="emojiResult" style="font-size:24px;line-height:1.7"></div>
+  <button class="action submit" id="share" onclick="share()">BAGIKAN HASIL</button>
+ </div>
+</main>
+
+<footer>SAMBUNG! © 2026 · Main bareng setiap hari 🇮🇩</footer>
+
+<script>
+// BANK PUZZLE
+const puzzle = [
+ {
+  name:"Kuliner khas Indonesia",
+  color:"#f9dfb5",
+  words:["RENDANG","PEMPEK","GUDEG","RAWON"]
+ },
+ {
+  name:"Minuman yang sering dipesan",
+  color:"#b6d9c3",
+  words:["ES TEH","KOPI","JUS","SUSU"]
+ },
+ {
+  name:"Marketplace Indonesia",
+  color:"#b7cbe9",
+  words:["SHOPEE","TOKOPEDIA","BLIBLI","LAZADA"]
+ },
+ {
+  name:"Warna",
+  color:"#d7c2e9",
+  words:["MERAH","BIRU","PUTIH","HIJAU"]
+ }
+];
+
+let tiles = puzzle.flatMap((g,i)=>
+ g.words.map(word=>({word,group:i}))
+);
+let selected=[];
+let solved=[];
+let mistakes=4;
+let gameOver=false;
+let correctCount=0;
+let resultEmojis=[];
+
+function shuffle(array){
+ for(let i=array.length-1;i>0;i--){
+  let j=Math.floor(Math.random()*(i+1));
+  [array[i],array[j]]=[array[j],array[i]];
+ }
+ return array;
+}
+
+shuffle(tiles);
+
+function render(){
+ const solvedArea=document.getElementById("solved");
+ const board=document.getElementById("board");
+
+ solvedArea.innerHTML=solved.map(i=>`
+  <div class="group" style="background:${puzzle[i].color}">
+   <strong>${puzzle[i].name.toUpperCase()}</strong>
+   <p>${puzzle[i].words.join(" · ")}</p>
+  </div>
+ `).join("");
+
+ board.innerHTML=tiles.filter(t=>!solved.includes(t.group))
+ .map(t=>`
+  <button class="tile ${selected.includes(t.word)?"selected":""}"
+   onclick="toggle('${t.word}')"
+   ${gameOver?"disabled":""}>
+   ${t.word}
+  </button>
+ `).join("");
+
+ document.getElementById("mistakes").innerHTML=
+ `Kesalahan tersisa: <b>${mistakes}</b>`;
+
+ document.getElementById("submit").disabled=
+ selected.length!==4||gameOver;
+
+ document.getElementById("finish").disabled=
+ !gameOver;
+}
+
+function toggle(word){
+ if(gameOver)return;
+ if(selected.includes(word)){
+  selected=selected.filter(w=>w!==word);
+ }else if(selected.length<4){
+  selected.push(word);
+ }
+ render();
+}
+
+function clearSelection(){
+ selected=[];
+ render();
+}
+
+function shuffleTiles(){
+ if(gameOver)return;
+ let remaining=tiles.filter(t=>!solved.includes(t.group));
+ shuffle(remaining);
+ tiles=[...tiles.filter(t=>solved.includes(t.group)),...remaining];
+ selected=[];
+ render();
+}
+
+function submit(){
+ if(selected.length!==4||gameOver)return;
+
+ const matches=selected.map(w=>
+ tiles.find(t=>t.word===w).group
+ );
+
+ if(matches.every(g=>g===matches[0])){
+  const group=matches[0];
+  solved.push(group);
+  correctCount++;
+  resultEmojis.push("🟩");
+
+  document.getElementById("message").textContent=
+   "🎉 Benar! "+puzzle[group].name;
+
+  selected=[];
+
+  if(solved.length===4){
+   endGame(true);
+  }
+ }else{
+  mistakes--;
+  resultEmojis.push("🟥");
+
+  let oneAway=matches.filter(g=>g===matches[0]).length===3;
+
+  document.getElementById("message").textContent=
+   oneAway?"Hampir! Tiga kata sudah benar.":"Belum tepat, coba lagi!";
+
+  selected=[];
+
+  if(mistakes===0){
+   endGame(false);
+  }
+ }
+ render();
+}
+
+function endGame(win){
+ gameOver=true;
+ document.getElementById("message").textContent=
+ win?"🏆 Luar biasa! Semua kategori ditemukan!":"Game over! Coba lagi besok.";
+ document.getElementById("submit").disabled=true;
+ document.getElementById("finish").disabled=false;
+ render();
+ showResults();
+}
+
+function showResults(){
+ if(!gameOver)return;
+ const result=document.getElementById("result");
+ result.style.display="block";
+ document.getElementById("resultTitle").textContent=
+ solved.length===4?"🏆 KAMU MENANG!":"PERMAINAN SELESAI";
+ document.getElementById("resultText").textContent=
+ `Kamu menemukan ${solved.length} dari 4 kelompok.`;
+ document.getElementById("emojiResult").textContent=
+ resultEmojis.join(" ");
+}
+
+function share(){
+ const text=
+ `🧩 SAMBUNG! - Connections Indonesia\n`+
+ `${solved.length}/4 kelompok ditemukan\n`+
+ resultEmojis.join("")+
+ `\n\nBisakah kamu mengalahkanku?`;
+
+ if(navigator.share){
+  navigator.share({title:"SAMBUNG!",text});
+ }else{
+  navigator.clipboard.writeText(text).then(()=>{
+   alert("Hasil berhasil disalin!");
+  }).catch(()=>alert(text));
+ }
+}
+
+render();
+</script>
+</body>
+</html>
